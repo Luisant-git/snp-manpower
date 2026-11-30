@@ -1624,10 +1624,18 @@ export default function Register({ readOnly = false, editable = false }) {
                       <button
                         type="button"
                         className="btn-change-photo"
+                        title="Recapture photo from camera"
+                        onClick={openCamera}
+                      >
+                        <i className="bi bi-camera-fill"></i> {ts('recapturePhoto')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-change-photo"
                         title="Upload a different photo"
                         onClick={() => fileInputRef.current?.click()}
                       >
-                        <i className="bi bi-arrow-repeat"></i> {ts('changePhoto')}
+                        <i className="bi bi-folder-fill"></i> {ts('browseFile')}
                       </button>
                     </div>
                   </>
