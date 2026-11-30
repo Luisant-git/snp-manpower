@@ -107,6 +107,34 @@ export class AuthService {
     });
   }
 
+  async resetPassword(mobileInput: string, newPassword: string, confirmPassword: string): Promise<SessionUser> {
+    const raw = String(mobileInput || '').replace(/\D/g, '');
+    const mobile = raw.startsWith('91') && raw.length === 12 ? raw.slice(2) : raw;
+    if (!/^\d{10}$/.test(mobile)) {
+      throw new BadRequestException('Enter a valid 10-digit mobile number.');
+    }
+    if (typeof newPassword !== 'string' || newPassword.length < 12) {
+      throw new BadRequestException('New password must be at least 12 characters.');
+    }
+    if (newPassword !== confirmPassword) {
+      throw new BadRequestException('New password and confirm password do not match.');
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      await this.otpService.consumeVerified(transaction, mobile, OtpPurpose.PASSWORD_RESET);
+      const user = await transaction.user.findUnique({ where: { mobile } });
+      if (!user || !user.isActive || !adminRoles.includes(user.role)) {
+        throw new UnauthorizedException('Password reset is only available for active administrator accounts.');
+      }
+      const passwordHash = await bcrypt.hash(newPassword, 12);
+      const updated = await transaction.user.update({
+        where: { id: user.id },
+        data: { passwordHash },
+      });
+      return this.toSessionUser(updated);
+    });
+  }
+
   private toSessionUser(user: {
     id: number;
     name: string;

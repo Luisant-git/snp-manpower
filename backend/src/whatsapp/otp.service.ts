@@ -53,6 +53,16 @@ export class OtpService {
       }
     }
 
+    if (purpose === OtpPurpose.PASSWORD_RESET) {
+      const user = await this.prisma.user.findUnique({
+        where: { mobile },
+        select: { isActive: true, role: true },
+      });
+      if (!user || !user.isActive || !adminRoles.includes(user.role)) {
+        throw new UnauthorizedException('Password reset via OTP is only available for active administrator accounts.');
+      }
+    }
+
     if (purpose === OtpPurpose.CANDIDATE) {
       const existingRegistration = await this.prisma.registration.findFirst({
         where: { mobile },
@@ -187,8 +197,14 @@ export class OtpService {
 
   private normalizePurpose(value: unknown) {
     const purpose = String(value || '').toUpperCase();
-    if (![OtpPurpose.CANDIDATE, OtpPurpose.EMPLOYEE, OtpPurpose.LOGIN].includes(purpose as OtpPurpose)) {
-      throw new BadRequestException('OTP purpose must be CANDIDATE, EMPLOYEE, or LOGIN.');
+    const allowed: readonly OtpPurpose[] = [
+      OtpPurpose.CANDIDATE,
+      OtpPurpose.EMPLOYEE,
+      OtpPurpose.LOGIN,
+      OtpPurpose.PASSWORD_RESET,
+    ];
+    if (!allowed.includes(purpose as OtpPurpose)) {
+      throw new BadRequestException('OTP purpose must be CANDIDATE, EMPLOYEE, LOGIN, or PASSWORD_RESET.');
     }
     return purpose as OtpPurpose;
   }

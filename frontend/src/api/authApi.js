@@ -10,6 +10,10 @@ export const authApi = {
     method: 'POST',
     body: { mobile, code },
   }),
+  resetPassword: (mobile, newPassword, confirmPassword) => apiRequest('/auth/forgot-password/reset', {
+    method: 'POST',
+    body: { mobile, newPassword, confirmPassword },
+  }),
   logout: () => apiRequest('/auth/logout', { method: 'POST' }),
   me: () => apiRequest('/auth/me'),
 };

@@ -9401,3 +9401,79 @@ form .form-field-invalid {
   display: inline-flex;
   align-items: center;
 }
+
+
+/* Modern DriveMate-inspired Login UI Polish */
+.login-wrap .auth-card {
+  border-radius: 18px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.1);
+}
+
+.login-wrap .auth-card-body {
+  padding: 32px 28px;
+}
+
+.login-wrap .field-label {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.login-wrap .auth-input {
+  background: #f1f5f9;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  padding: 11px 14px;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: #0f172a;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.login-wrap .auth-input:focus {
+  background: #ffffff;
+  border-color: #0f172a;
+  outline: none;
+}
+
+.login-wrap .btn-primary,
+.login-wrap .btn-dark {
+  border-radius: 12px;
+  padding: 12px 16px;
+  font-weight: 700;
+  font-size: 0.96rem;
+}
+
+.login-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.login-modern-input {
+  width: 100%;
+  padding-right: 42px !important;
+}
+
+.login-eye-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: #64748b;
+  padding: 4px 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  font-size: 1.05rem;
+}
+
+.login-eye-btn:hover {
+  color: #0f172a;
+}

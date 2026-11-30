@@ -39,6 +39,7 @@ enum OtpPurpose {
   CANDIDATE
   EMPLOYEE
   LOGIN
+  PASSWORD_RESET
 }
 
 enum NotificationStatus {

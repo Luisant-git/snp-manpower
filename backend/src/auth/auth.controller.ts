@@ -34,6 +34,16 @@ export class AuthController {
     return user;
   }
 
+  @Post('forgot-password/reset')
+  async resetPassword(
+    @Body() body: { mobile: string; newPassword: string; confirmPassword: string },
+    @Req() request: SessionRequest,
+  ) {
+    const user = await this.authService.resetPassword(body.mobile, body.newPassword, body.confirmPassword);
+    await this.establishSession(request, user);
+    return user;
+  }
+
   @Post('logout')
   async logout(@Req() request: SessionRequest) {
     await new Promise<void>((resolve, reject) => {
