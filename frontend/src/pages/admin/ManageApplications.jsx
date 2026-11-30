@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import ConfirmDialog from '../../components/ConfirmDialog.jsx';
+import FilterSearchableSelect from '../../components/FilterSearchableSelect.jsx';
 import { InvoiceModal, PaymentHistoryModal, ReceiptModal } from '../../components/BillingModals.jsx';
 import { registrationApi } from '../../api/registrationApi.js';
 import { feeMasterApi } from '../../api/feeMasterApi.js';
@@ -76,6 +77,7 @@ export default function ManageApplications({ mySubmissions = false }) {
   const [filterValues, setFilterValues] = useState({
     keyword: '',
     staff: 'All',
+    applicationStatus: 'All',
     paymentStatus: 'All',
     designation: 'All',
     policeCert: 'All',
@@ -213,6 +215,7 @@ export default function ManageApplications({ mySubmissions = false }) {
               voterId.toLowerCase().includes(q) ||
               idDocNumber.toLowerCase().includes(q)) &&
             (filterValues.staff === 'All' || staff === filterValues.staff) &&
+            (filterValues.applicationStatus === 'All' || (a.status || 'UNDER_REVIEW') === filterValues.applicationStatus) &&
             (filterValues.paymentStatus === 'All' || (a.payment || 'Pending') === filterValues.paymentStatus) &&
             (filterValues.designation === 'All' || a.designation === filterValues.designation) &&
             (filterValues.policeCert === 'All' || a.policeCertStatus === filterValues.policeCert) &&
@@ -247,6 +250,7 @@ export default function ManageApplications({ mySubmissions = false }) {
     const clearedFilters = {
       keyword: '',
       staff: 'All',
+      applicationStatus: 'All',
       paymentStatus: 'All',
       designation: 'All',
       policeCert: 'All',
@@ -576,20 +580,31 @@ export default function ManageApplications({ mySubmissions = false }) {
           />
         </label>
         {(!mySubmissions || isAdminRole(session.role)) && (
-          <label className="registry-filter-field">
+          <div className="registry-filter-field">
             <span>Filled By Employee / Staff</span>
-            <select
-              className="auth-input"
+            <FilterSearchableSelect
               value={filterValues.staff}
-              onChange={(e) => updateFilter('staff', e.target.value)}
-            >
-              <option value="All">All employees / staff</option>
-              {staffList.map((staff) => (
-                <option key={staff} value={staff}>{staff}</option>
-              ))}
-            </select>
-          </label>
+              onChange={(val) => updateFilter('staff', val)}
+              options={staffList}
+              allLabel="All employees / staff"
+              placeholder="Search employee / staff..."
+            />
+          </div>
         )}
+        <label className="registry-filter-field">
+          <span>Application Status</span>
+          <select
+            className="auth-input"
+            value={filterValues.applicationStatus}
+            onChange={(e) => updateFilter('applicationStatus', e.target.value)}
+          >
+            <option value="All">All application statuses</option>
+            <option value="UNDER_REVIEW">Under Review</option>
+            <option value="ADMIN_APPROVED">Admin Approved</option>
+            <option value="APPROVED">Approved</option>
+            <option value="REJECTED">Rejected</option>
+          </select>
+        </label>
         <label className="registry-filter-field">
           <span>Payment Status</span>
           <select
@@ -603,19 +618,16 @@ export default function ManageApplications({ mySubmissions = false }) {
             <option>Paid</option>
           </select>
         </label>
-        <label className="registry-filter-field">
+        <div className="registry-filter-field">
           <span>Applied Designation</span>
-          <select
-            className="auth-input"
+          <FilterSearchableSelect
             value={filterValues.designation}
-            onChange={(e) => updateFilter('designation', e.target.value)}
-          >
-            <option value="All">All designations</option>
-            {designationList.map((designation) => (
-              <option key={designation} value={designation}>{designation}</option>
-            ))}
-          </select>
-        </label>
+            onChange={(val) => updateFilter('designation', val)}
+            options={designationList}
+            allLabel="All designations"
+            placeholder="Search designation..."
+          />
+        </div>
         <label className="registry-filter-field">
           <span>Police Certificate</span>
           <select
