@@ -36,6 +36,7 @@ export interface RegistrationDetails {
   workExperience?: string;
   hasLicense?: string;
   dlNumber?: string;
+  dlIssueDate?: string;
   dlValidityDate?: string;
   dlExperience?: string;
   hasBadge?: string;
@@ -107,7 +108,7 @@ const stringFields: Array<keyof RegistrationDetails> = [
   'identityDocType', 'identityDocOtherName',
   'languages', 'maritalStatus', 'qualification', 'aadhaar', 'hobbies',
   'otherSkills', 'jobType', 'driverType', 'designation', 'workExperience', 'hasLicense',
-  'dlNumber', 'dlValidityDate', 'dlExperience', 'hasBadge', 'badgeNumber',
+  'dlNumber', 'dlIssueDate', 'dlValidityDate', 'dlExperience', 'hasBadge', 'badgeNumber',
   'badgeDate', 'altMobile1', 'altMobile2', 'altMobile3', 'hasSangha',
   'sangha', 'vehicleName', 'vehicleRegNo', 'taxiSeaterType', 'vehicleModel',
   'taxiPermitType', 'taxiPermitFromDate', 'taxiPermitToDate',
@@ -146,6 +147,32 @@ export function parseRegistrationDetails(value: unknown): RegistrationDetails {
     if (details[field] !== undefined && typeof details[field] !== 'boolean') {
       throw new BadRequestException(`${field} must be a boolean.`);
     }
+  }
+
+  const dlIssueDate = typeof details.dlIssueDate === 'string' ? details.dlIssueDate.trim() : '';
+  const dlValidityDate = typeof details.dlValidityDate === 'string' ? details.dlValidityDate.trim() : '';
+
+  if (dlIssueDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dlIssueDate)) {
+      throw new BadRequestException('Driving Licence Issue Date must be a valid YYYY-MM-DD date.');
+    }
+    const now = new Date();
+    const todayStr = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+    if (dlIssueDate > todayStr) {
+      throw new BadRequestException('Driving Licence Issue Date cannot be in the future.');
+    }
+  }
+
+  if (dlValidityDate && !/^\d{4}-\d{2}-\d{2}$/.test(dlValidityDate)) {
+    throw new BadRequestException('Driving Licence Validity Date must be a valid YYYY-MM-DD date.');
+  }
+
+  if (dlIssueDate && dlValidityDate && dlValidityDate <= dlIssueDate) {
+    throw new BadRequestException('Driving Licence Validity Date must be later than Issue Date.');
   }
 
   return details as RegistrationDetails;

@@ -352,6 +352,53 @@ const INDIAN_STATES = [
   'PUDUCHERRY',
 ];
 
+function getTodayIsoDate() {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+function getNextDayIsoDate(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || ''))) return '';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const next = new Date(y, m - 1, d + 1);
+  return [
+    next.getFullYear(),
+    String(next.getMonth() + 1).padStart(2, '0'),
+    String(next.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
+function calculateDrivingExperience(issueDateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(issueDateStr || ''))) return '';
+  const [y, m, d] = issueDateStr.split('-').map(Number);
+  const issue = new Date(y, m - 1, d);
+  if (Number.isNaN(issue.getTime())) return '';
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (issue > today) return '';
+
+  let years = today.getFullYear() - issue.getFullYear();
+  let months = today.getMonth() - issue.getMonth();
+  if (today.getDate() < issue.getDate()) {
+    months -= 1;
+  }
+  if (months < 0) {
+    years -= 1;
+    months += 12;
+  }
+
+  if (years <= 0 && months <= 0) return '0 Months';
+  const parts = [];
+  if (years > 0) parts.push(`${years} ${years === 1 ? 'Year' : 'Years'}`);
+  if (months > 0) parts.push(`${months} ${months === 1 ? 'Month' : 'Months'}`);
+  return parts.join(' ');
+}
+
 const emptyForm = {
   // Page 1 Meta
   formDate: new Date().toISOString().split('T')[0],
@@ -391,6 +438,7 @@ const emptyForm = {
   workExperience: '',
   hasLicense: 'YES',
   dlNumber: '',
+  dlIssueDate: '',
   dlValidityDate: '',
   dlExperience: '',
   hasBadge: 'NO',
@@ -653,6 +701,11 @@ export default function Register({ readOnly = false, editable = false }) {
         details.jobType === 'DRIVER' || details.jobType === 'TAXI'
           ? 'YES'
           : details.hasLicense || 'YES',
+      dlIssueDate: details.dlIssueDate || details.dlFromDate || '',
+      dlValidityDate: details.dlValidityDate || details.dlToDate || '',
+      dlExperience: (details.dlIssueDate || details.dlFromDate)
+        ? calculateDrivingExperience(details.dlIssueDate || details.dlFromDate)
+        : (details.dlExperience || ''),
       aadhaar: formatAadhaar(details.aadhaar),
       fullName: viewApplication.name || details.fullName || '',
       mobile: String(viewApplication.mobile || details.mobile || '').replace(/^\+91\s*/, ''),
@@ -1021,6 +1074,14 @@ export default function Register({ readOnly = false, editable = false }) {
     setForm((current) => ({ ...current, aadhaar }));
   };
 
+  const handleDlIssueDateChange = (value) => {
+    setForm((f) => ({
+      ...f,
+      dlIssueDate: value,
+      dlExperience: calculateDrivingExperience(value),
+    }));
+  };
+
   const handleDobChange = (e) => {
     const val = e.target.value;
     let calculatedAge = '';
@@ -1139,6 +1200,21 @@ export default function Register({ readOnly = false, editable = false }) {
       return;
     }
 
+    if (showLicenceDetails && form.dlIssueDate) {
+      if (form.dlIssueDate > getTodayIsoDate()) {
+        showToast('error', 'Driving Licence Issue Date cannot be in the future.');
+        document.querySelector('[name="dlIssueDate"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.querySelector('[name="dlIssueDate"]')?.focus({ preventScroll: true });
+        return;
+      }
+      if (form.dlValidityDate && form.dlValidityDate <= form.dlIssueDate) {
+        showToast('error', 'Driving Licence Validity Date must be later than the Issue Date.');
+        document.querySelector('[name="dlValidityDate"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.querySelector('[name="dlValidityDate"]')?.focus({ preventScroll: true });
+        return;
+      }
+    }
+
     const formElement = e.currentTarget;
     if (!formElement.checkValidity()) {
       setValidationAttempted(true);
@@ -1239,8 +1315,14 @@ export default function Register({ readOnly = false, editable = false }) {
       const driverType = form.jobType === 'DRIVER' ? (form.driverType || 'Monthly Driver') : '';
       const termsType = getTermsForJob(form.jobType, form.driverType)?.label || '';
 
+      const { dlFromDate: _unusedFrom, dlToDate: _unusedTo, ...cleanForm } = form;
+      const computedDlExperience = showLicenceDetails
+        ? (cleanForm.dlIssueDate ? calculateDrivingExperience(cleanForm.dlIssueDate) : cleanForm.dlExperience)
+        : '';
+
       const registrationData = {
-        ...form,
+        ...cleanForm,
+        dlExperience: computedDlExperience,
         idDocType,
         idDocNumber,
         pan: idDocType === 'PAN' ? cleanPan : '',
@@ -2421,7 +2503,7 @@ export default function Register({ readOnly = false, editable = false }) {
                       name="workExperience"
                       value={form.workExperience}
                       onChange={set}
-                      placeholder="E.G. 2 YEAR EXPERIENCE FOR DRIVING / PAST COMPANY"
+                      placeholder="e.g., ABC Travels – Driver – 2 Years"
                     />
                   </td>
                 </tr>
@@ -2462,6 +2544,7 @@ export default function Register({ readOnly = false, editable = false }) {
                                 ...f,
                                 hasLicense: 'NO',
                                 dlNumber: 'NO LICENCE',
+                                dlIssueDate: '',
                                 dlValidityDate: '',
                                 dlExperience: '',
                                 badgeNumber: '',
@@ -2497,17 +2580,57 @@ export default function Register({ readOnly = false, editable = false }) {
                   </tr>
                 )}
 
-                {/* 21. Validity Date */}
+                {/* 21a. Driving Licence Issue Date */}
                 {showLicenceDetails && (
                   <tr>
-                    <FormLabelCell k="validityDate" enSecondary="Validity Date" />
+                    <FormLabelCell k="dlIssueDate" enSecondary="Driving Licence Issue Date" />
+                    <td className="field-input-cell">
+                      <input
+                        type="date"
+                        name="dlIssueDate"
+                        max={getTodayIsoDate()}
+                        value={form.dlIssueDate}
+                        onChange={(e) => handleDlIssueDateChange(e.target.value)}
+                        style={{ maxWidth: 260 }}
+                      />
+                    </td>
+                  </tr>
+                )}
+
+                {/* 21b. Driving Licence Validity Date */}
+                {showLicenceDetails && (
+                  <tr>
+                    <FormLabelCell k="validityDate" enSecondary="Driving Licence Validity Date" />
                     <td className="field-input-cell">
                       <input
                         type="date"
                         name="dlValidityDate"
+                        min={getNextDayIsoDate(form.dlIssueDate) || undefined}
                         value={form.dlValidityDate}
                         onChange={set}
                         style={{ maxWidth: 260 }}
+                      />
+                    </td>
+                  </tr>
+                )}
+
+                {/* 21c. Driving Experience (Auto-calculated from Issue Date up to today) */}
+                {showLicenceDetails && (
+                  <tr>
+                    <FormLabelCell k="drivingExperience" enSecondary="Driving Experience" />
+                    <td className="field-input-cell">
+                      <input
+                        type="text"
+                        name="dlExperience"
+                        readOnly
+                        value={form.dlExperience || ''}
+                        placeholder="Auto-calculated from Issue Date"
+                        style={{
+                          maxWidth: 260,
+                          fontWeight: 700,
+                          color: '#0f766e',
+                          background: '#f0fdfa',
+                        }}
                       />
                     </td>
                   </tr>
