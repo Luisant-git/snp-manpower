@@ -59,6 +59,38 @@ export class RegistrationsController {
     return this.registrationsService.listAll(getSessionUser(request));
   }
 
+  @Get(':ref/invoice')
+  @UseGuards(AuthGuard)
+  getInvoice(@Param('ref') ref: string, @Req() request: SessionRequest) {
+    return this.registrationsService.getInvoice(ref, getSessionUser(request));
+  }
+
+  @Get(':ref/payments')
+  @UseGuards(AuthGuard)
+  listPayments(@Param('ref') ref: string, @Req() request: SessionRequest) {
+    return this.registrationsService.listPayments(ref, getSessionUser(request));
+  }
+
+  @Post(':ref/payments')
+  @UseGuards(AuthGuard, AdminGuard)
+  recordPayment(
+    @Param('ref') ref: string,
+    @Body() body: { amount?: number; paymentMode?: string; transactionReference?: string },
+    @Req() request: SessionRequest,
+  ) {
+    return this.registrationsService.recordPayment(ref, body, getSessionUser(request));
+  }
+
+  @Get(':ref/receipts/:receiptNumber')
+  @UseGuards(AuthGuard)
+  getReceipt(
+    @Param('ref') ref: string,
+    @Param('receiptNumber') receiptNumber: string,
+    @Req() request: SessionRequest,
+  ) {
+    return this.registrationsService.getReceipt(ref, receiptNumber, getSessionUser(request));
+  }
+
   @Get(':ref')
   @UseGuards(AuthGuard)
   getOne(@Param('ref') ref: string, @Req() request: SessionRequest) {

@@ -47,6 +47,12 @@ enum NotificationStatus {
   FAILED
 }
 
+enum PaymentMode {
+  CASH
+  UPI
+  BANK_TRANSFER
+}
+
 enum JobApprovalStatus {
   PENDING
   ADMIN_APPROVED
@@ -89,8 +95,12 @@ model Registration {
   designation                String?
   status                     ApplicationStatus  @default(UNDER_REVIEW)
   paymentStatus              PaymentStatus      @default(PENDING)
+  registrationFeeAmount      Int?
   feesPaid                   Int                @default(0)
   feesPending                Int                @default(2400)
+  invoiceNumber              String?            @unique
+  invoiceDate                DateTime?
+  payments                   PaymentTransaction[]
   details                    Json
   photoUrl                   String?
   addressProofUrl            String?
@@ -160,6 +170,25 @@ model FeeMaster {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+model PaymentTransaction {
+  id                   Int          @id @default(autoincrement())
+  registrationId       Int
+  registration         Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  receiptNumber        String       @unique
+  amount               Int
+  paymentDate          DateTime     @default(now())
+  paymentMode          PaymentMode  @default(CASH)
+  transactionReference String?
+  previousPaidAmount   Int
+  totalPaidAfter       Int
+  pendingAfter         Int
+  createdByUserId      Int?
+  createdByName        String?
+  createdAt            DateTime     @default(now())
+
+  @@index([registrationId, paymentDate])
 }
 
 model JobApproval {

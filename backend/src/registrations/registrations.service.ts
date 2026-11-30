@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { ApplicationStatus, EditRequestStatus, NotificationStatus, OtpPurpose, PaymentStatus, Prisma, UserRole } from '@prisma/client';
+import { ApplicationStatus, EditRequestStatus, NotificationStatus, OtpPurpose, PaymentMode, PaymentStatus, Prisma, UserRole } from '@prisma/client';
 import { SessionUser } from '../common/auth.guard';
 import { PrismaService } from '../prisma/prisma.service';
 import { FeeMasterService } from '../fee-master/fee-master.service';
@@ -76,6 +76,8 @@ export class RegistrationsService {
     try {
       registration = await this.prisma.$transaction(async (transaction) => {
         const ref = await this.generateReference(transaction);
+        const invoiceNumber = await this.generateInvoiceNumber(transaction);
+        const now = new Date();
         await this.otpService.consumeVerified(transaction, mobile, OtpPurpose.CANDIDATE);
         await this.otpService.consumeVerified(transaction, employeeMobile, OtpPurpose.EMPLOYEE);
         const created = await transaction.registration.create({
@@ -86,8 +88,11 @@ export class RegistrationsService {
             designation: String(body.designation ?? details.designation ?? '').trim() || null,
             status: ApplicationStatus.UNDER_REVIEW,
             paymentStatus: this.paymentStatus(feesPaid, maxRegistrationFee),
+            registrationFeeAmount: maxRegistrationFee,
             feesPaid,
             feesPending: Math.max(0, maxRegistrationFee - feesPaid),
+            invoiceNumber,
+            invoiceDate: now,
             details: { ...details, regNo: ref } as Prisma.InputJsonValue,
             photoUrl: this.optionalString(body.photoUrl ?? details.photoUrl),
             addressProofUrl: this.optionalString(body.addressProofUrl ?? details.addressProofUrl),
@@ -102,6 +107,27 @@ export class RegistrationsService {
             branchId: branch?.id ?? user.branchId,
           },
         });
+
+        if (feesPaid > 0) {
+          const receiptNumber = await this.generateReceiptNumber(transaction);
+          const paymentMode = this.parsePaymentMode(body.paymentMode ?? 'CASH');
+          const transactionReference = this.optionalString(body.transactionReference);
+          await transaction.paymentTransaction.create({
+            data: {
+              registrationId: created.id,
+              receiptNumber,
+              amount: feesPaid,
+              paymentDate: now,
+              paymentMode,
+              transactionReference,
+              previousPaidAmount: 0,
+              totalPaidAfter: feesPaid,
+              pendingAfter: Math.max(0, maxRegistrationFee - feesPaid),
+              createdByUserId: user.id,
+              createdByName: user.name,
+            },
+          });
+        }
 
         const candidateUser = await transaction.user.findUnique({ where: { mobile } });
         if (!candidateUser) {
@@ -162,15 +188,15 @@ export class RegistrationsService {
     const registrations = await this.prisma.registration.findMany({
       where: user.role === UserRole.SUPER_ADMIN
         ? {
-            OR: [
-              { status: ApplicationStatus.ADMIN_APPROVED },
-              { status: ApplicationStatus.APPROVED },
-              {
-                status: ApplicationStatus.REJECTED,
-                rejectedByRole: UserRole.SUPER_ADMIN,
-              },
-            ],
-          }
+          OR: [
+            { status: ApplicationStatus.ADMIN_APPROVED },
+            { status: ApplicationStatus.APPROVED },
+            {
+              status: ApplicationStatus.REJECTED,
+              rejectedByRole: UserRole.SUPER_ADMIN,
+            },
+          ],
+        }
         : undefined,
       orderBy: { createdAt: 'desc' },
       include: {
@@ -414,7 +440,7 @@ export class RegistrationsService {
 
     if (body.feesPaid !== undefined) {
       const feeConfig = await this.feeMasterService.getRegistrationFee();
-      const maxRegistrationFee = feeConfig?.amount ?? defaultRegistrationFee;
+      const maxRegistrationFee = existing.registrationFeeAmount ?? feeConfig?.amount ?? defaultRegistrationFee;
       if (!Number.isInteger(body.feesPaid) || body.feesPaid < 0 || body.feesPaid > maxRegistrationFee) {
         throw new BadRequestException(`feesPaid must be a whole amount from 0 to ${maxRegistrationFee}.`);
       }
@@ -423,7 +449,30 @@ export class RegistrationsService {
       data.paymentStatus = this.paymentStatus(body.feesPaid, maxRegistrationFee);
     }
     if (!Object.keys(data).length) throw new BadRequestException('Provide a review status or feesPaid amount.');
-    const registration = await this.prisma.registration.update({ where: { ref }, data });
+    const registration = await this.prisma.$transaction(async (transaction) => {
+      const updated = await transaction.registration.update({ where: { ref }, data });
+      if (body.feesPaid !== undefined && body.feesPaid > existing.feesPaid) {
+        const delta = body.feesPaid - existing.feesPaid;
+        const maxFee = existing.registrationFeeAmount ?? (updated.feesPaid + updated.feesPending);
+        const receiptNumber = await this.generateReceiptNumber(transaction);
+        await transaction.paymentTransaction.create({
+          data: {
+            registrationId: existing.id,
+            receiptNumber,
+            amount: delta,
+            paymentDate: new Date(),
+            paymentMode: PaymentMode.CASH,
+            transactionReference: null,
+            previousPaidAmount: existing.feesPaid,
+            totalPaidAfter: body.feesPaid,
+            pendingAfter: Math.max(0, maxFee - body.feesPaid),
+            createdByUserId: user.id,
+            createdByName: user.name,
+          },
+        });
+      }
+      return updated;
+    });
     const approved = registration.status === ApplicationStatus.APPROVED;
     if (!approved || registration.confirmationStatus === NotificationStatus.SENT) return registration;
 
@@ -576,19 +625,274 @@ export class RegistrationsService {
     return value.trim();
   }
 
+  async recordPayment(
+    ref: string,
+    body: { amount?: unknown; paymentMode?: unknown; transactionReference?: unknown },
+    user: SessionUser,
+  ) {
+    const amount = Number(body?.amount);
+    if (!Number.isInteger(amount) || amount <= 0) {
+      throw new BadRequestException('Payment amount must be a positive whole-rupee integer.');
+    }
+
+    const paymentMode = this.parsePaymentMode(body?.paymentMode ?? 'CASH');
+    const transactionReference = this.optionalString(body?.transactionReference);
+    if ((paymentMode === PaymentMode.UPI || paymentMode === PaymentMode.BANK_TRANSFER) && !transactionReference) {
+      throw new BadRequestException('Transaction reference number is required for UPI and Bank Transfer payments.');
+    }
+    if (transactionReference && transactionReference.length > 100) {
+      throw new BadRequestException('Transaction reference must be at most 100 characters.');
+    }
+
+    const feeConfig = await this.feeMasterService.getRegistrationFee();
+    const fallbackFee = feeConfig?.amount ?? defaultRegistrationFee;
+
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`pay-${ref}`}))`;
+      const existing = await transaction.registration.findUnique({
+        where: { ref },
+        include: { branch: { select: { id: true, name: true } } },
+      });
+      if (!existing) throw new NotFoundException('Registration not found.');
+
+      const totalFee = existing.registrationFeeAmount ?? fallbackFee;
+      const previousPaidAmount = existing.feesPaid;
+      const pendingBefore = Math.max(0, totalFee - previousPaidAmount);
+
+      if (pendingBefore === 0) {
+        throw new BadRequestException('This application has no remaining fee balance.');
+      }
+      if (amount > pendingBefore) {
+        throw new BadRequestException(`Payment amount cannot exceed remaining balance of ₹${pendingBefore.toLocaleString('en-IN')}.`);
+      }
+
+      const totalPaidAfter = previousPaidAmount + amount;
+      const pendingAfter = Math.max(0, totalFee - totalPaidAfter);
+      const nextPaymentStatus = this.paymentStatus(totalPaidAfter, totalFee);
+      const receiptNumber = await this.generateReceiptNumber(transaction);
+      const now = new Date();
+
+      const updatedRegistration = await transaction.registration.update({
+        where: { ref },
+        data: {
+          registrationFeeAmount: existing.registrationFeeAmount ?? totalFee,
+          feesPaid: totalPaidAfter,
+          feesPending: pendingAfter,
+          paymentStatus: nextPaymentStatus,
+        },
+        include: {
+          branch: { select: { id: true, name: true } },
+          submittedBy: { select: { id: true, name: true, mobile: true } },
+        },
+      });
+
+      const createdPayment = await transaction.paymentTransaction.create({
+        data: {
+          registrationId: existing.id,
+          receiptNumber,
+          amount,
+          paymentDate: now,
+          paymentMode,
+          transactionReference,
+          previousPaidAmount,
+          totalPaidAfter,
+          pendingAfter,
+          createdByUserId: user.id,
+          createdByName: user.name,
+        },
+      });
+
+      return {
+        registration: {
+          ...updatedRegistration,
+          totalFee,
+        },
+        receipt: this.buildReceiptPayload(updatedRegistration, createdPayment, totalFee),
+      };
+    });
+  }
+
+  async getInvoice(ref: string, user: SessionUser) {
+    const registration = await this.findAuthorizedRegistration(ref, user);
+    const totalFee = await this.resolveTotalFee(registration);
+    return this.buildInvoicePayload(registration, totalFee);
+  }
+
+  async listPayments(ref: string, user: SessionUser) {
+    const registration = await this.findAuthorizedRegistration(ref, user);
+    const totalFee = await this.resolveTotalFee(registration);
+    const payments = await this.prisma.paymentTransaction.findMany({
+      where: { registrationId: registration.id },
+      orderBy: [{ paymentDate: 'asc' }, { id: 'asc' }],
+    });
+
+    return {
+      registrationRef: registration.ref,
+      candidateName: registration.name,
+      candidateMobile: registration.mobile,
+      invoiceNumber: registration.invoiceNumber || `INV-${registration.ref.replace(/^SNP-/, '')}`,
+      totalFee,
+      feesPaid: registration.feesPaid,
+      feesPending: Math.max(0, totalFee - registration.feesPaid),
+      paymentStatus: this.paymentStatus(registration.feesPaid, totalFee),
+      payments: payments.map((payment) => this.buildReceiptPayload(registration, payment, totalFee)),
+    };
+  }
+
+  async getReceipt(ref: string, receiptNumber: string, user: SessionUser) {
+    const registration = await this.findAuthorizedRegistration(ref, user);
+    const payment = await this.prisma.paymentTransaction.findFirst({
+      where: { registrationId: registration.id, receiptNumber },
+    });
+    if (!payment) throw new NotFoundException('Payment receipt not found.');
+    const totalFee = await this.resolveTotalFee(registration);
+    return this.buildReceiptPayload(registration, payment, totalFee);
+  }
+
+  private async findAuthorizedRegistration(ref: string, user: SessionUser) {
+    const registration = await this.prisma.registration.findUnique({
+      where: { ref },
+      include: {
+        branch: { select: { id: true, name: true } },
+        submittedBy: { select: { id: true, name: true, mobile: true } },
+      },
+    });
+    if (!registration) throw new NotFoundException('Registration not found.');
+    const cleanUserMobile = String(user.mobile || '').replace(/\D/g, '');
+    const cleanRegMobile = String(registration.mobile || '').replace(/\D/g, '');
+    const cleanSubmitterMobile = String(registration.submittedByMobile || '').replace(/\D/g, '');
+    const isOwner =
+      registration.submittedByUserId === user.id ||
+      cleanSubmitterMobile === cleanUserMobile ||
+      cleanRegMobile === cleanUserMobile;
+    if (!adminRoles.includes(user.role) && !isOwner) {
+      throw new ForbiddenException('You can only view billing records for your own registrations.');
+    }
+    return registration;
+  }
+
+  private async resolveTotalFee(registration: { registrationFeeAmount?: number | null }) {
+    if (typeof registration.registrationFeeAmount === 'number') {
+      return registration.registrationFeeAmount;
+    }
+    const feeConfig = await this.feeMasterService.getRegistrationFee();
+    return feeConfig?.amount ?? defaultRegistrationFee;
+  }
+
+  private getCompanyDetails() {
+    return {
+      name: 'SNP CONSULTANT AND MANPOWER SERVICES',
+      brandName: 'SNP Manpower & Job Services',
+      address: 'Bangalore, Karnataka - 560079',
+      contact: '98175 08855, 94498 47768',
+      website: 'WWW.MAKECALLSNP.COM',
+      logoPath: '/assets/brand-logo.png',
+    };
+  }
+
+  private buildInvoicePayload(
+    registration: {
+      ref: string;
+      name: string;
+      mobile: string;
+      designation: string | null;
+      feesPaid: number;
+      invoiceNumber: string | null;
+      invoiceDate: Date | null;
+      createdAt: Date;
+      branch?: { name: string } | null;
+    },
+    totalFee: number,
+  ) {
+    const amountPaid = registration.feesPaid;
+    const pendingBalance = Math.max(0, totalFee - amountPaid);
+    return {
+      company: this.getCompanyDetails(),
+      invoiceNumber: registration.invoiceNumber || `INV-${registration.ref.replace(/^SNP-/, '')}`,
+      invoiceDate: registration.invoiceDate || registration.createdAt,
+      registrationRef: registration.ref,
+      candidateName: registration.name,
+      candidateMobile: registration.mobile,
+      designation: registration.designation || 'General Staff',
+      branchName: registration.branch?.name || null,
+      totalFee,
+      amountPaid,
+      pendingBalance,
+      paymentStatus: this.paymentStatus(amountPaid, totalFee),
+    };
+  }
+
+  private buildReceiptPayload(
+    registration: {
+      ref: string;
+      name: string;
+      mobile: string;
+      designation: string | null;
+      branch?: { name: string } | null;
+    },
+    payment: {
+      id: number;
+      receiptNumber: string;
+      amount: number;
+      paymentDate: Date;
+      paymentMode: PaymentMode;
+      transactionReference: string | null;
+      previousPaidAmount: number;
+      totalPaidAfter: number;
+      pendingAfter: number;
+      createdByName: string | null;
+      createdAt: Date;
+    },
+    totalFee: number,
+  ) {
+    return {
+      id: payment.id,
+      company: this.getCompanyDetails(),
+      receiptNumber: payment.receiptNumber,
+      receiptDate: payment.paymentDate,
+      candidateName: registration.name,
+      candidateMobile: registration.mobile,
+      designation: registration.designation || 'General Staff',
+      branchName: registration.branch?.name || null,
+      registrationRef: registration.ref,
+      totalFee,
+      previousPaidAmount: payment.previousPaidAmount,
+      amountReceivedNow: payment.amount,
+      totalPaidAfter: payment.totalPaidAfter,
+      remainingBalance: payment.pendingAfter,
+      paymentMode: payment.paymentMode,
+      transactionReference: payment.transactionReference,
+      paymentStatus: this.paymentStatus(payment.totalPaidAfter, totalFee),
+      recordedBy: payment.createdByName || 'Administrator',
+      createdAt: payment.createdAt,
+    };
+  }
+
+  private parsePaymentMode(value: unknown): PaymentMode {
+    const normalized = String(value || 'CASH').trim().toUpperCase().replace(/\s+/g, '_');
+    if (normalized === PaymentMode.CASH) return PaymentMode.CASH;
+    if (normalized === PaymentMode.UPI) return PaymentMode.UPI;
+    if (normalized === PaymentMode.BANK_TRANSFER) return PaymentMode.BANK_TRANSFER;
+    throw new BadRequestException('Payment mode must be CASH, UPI, or BANK_TRANSFER.');
+  }
+
   private paymentStatus(paid: number, maxFee = defaultRegistrationFee) {
     if (paid === 0) return PaymentStatus.PENDING;
     return paid >= maxFee ? PaymentStatus.PAID : PaymentStatus.PARTIAL;
   }
 
-  private async withCurrentFees<T extends { feesPaid: number }>(registrations: T[]) {
+  private async withCurrentFees<T extends { feesPaid: number; registrationFeeAmount?: number | null }>(registrations: T[]) {
     const feeConfig = await this.feeMasterService.getRegistrationFee();
     const currentFee = feeConfig?.amount ?? defaultRegistrationFee;
-    return registrations.map((registration) => ({
-      ...registration,
-      feesPending: Math.max(0, currentFee - registration.feesPaid),
-      paymentStatus: this.paymentStatus(registration.feesPaid, currentFee),
-    }));
+    return registrations.map((registration) => {
+      const totalFee = registration.registrationFeeAmount ?? currentFee;
+      return {
+        ...registration,
+        totalFee,
+        feesPending: Math.max(0, totalFee - registration.feesPaid),
+        paymentStatus: this.paymentStatus(registration.feesPaid, totalFee),
+      };
+    });
   }
 
   private async generateReference(transaction: Prisma.TransactionClient) {
@@ -606,6 +910,46 @@ export class RegistrationsService {
     });
     const lastSequence = existing.reduce((highest, registration) => {
       const match = registration.ref.match(/^SNP-\d{8}-(\d+)$/);
+      return match ? Math.max(highest, Number(match[1])) : highest;
+    }, 0);
+    return `${prefix}${String(lastSequence + 1).padStart(4, '0')}`;
+  }
+
+  private async generateInvoiceNumber(transaction: Prisma.TransactionClient) {
+    const now = new Date();
+    const dateKey = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('');
+    const prefix = `INV-${dateKey}-`;
+    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`inv-${dateKey}`}))`;
+    const existing = await transaction.registration.findMany({
+      where: { invoiceNumber: { startsWith: prefix } },
+      select: { invoiceNumber: true },
+    });
+    const lastSequence = existing.reduce((highest, registration) => {
+      const match = registration.invoiceNumber?.match(/^INV-\d{8}-(\d+)$/);
+      return match ? Math.max(highest, Number(match[1])) : highest;
+    }, 0);
+    return `${prefix}${String(lastSequence + 1).padStart(4, '0')}`;
+  }
+
+  private async generateReceiptNumber(transaction: Prisma.TransactionClient) {
+    const now = new Date();
+    const dateKey = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('');
+    const prefix = `REC-${dateKey}-`;
+    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`rec-${dateKey}`}))`;
+    const existing = await transaction.paymentTransaction.findMany({
+      where: { receiptNumber: { startsWith: prefix } },
+      select: { receiptNumber: true },
+    });
+    const lastSequence = existing.reduce((highest, payment) => {
+      const match = payment.receiptNumber.match(/^REC-\d{8}-(\d+)$/);
       return match ? Math.max(highest, Number(match[1])) : highest;
     }, 0);
     return `${prefix}${String(lastSequence + 1).padStart(4, '0')}`;

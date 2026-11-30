@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { authApi } from '../../api/authApi.js';
 import { getSession, setSession, clearSession } from '../../data/session.js';
@@ -10,7 +10,6 @@ export default function AdminLayout() {
   const { pathname } = useLocation();
   const [session, setCurrentSession] = useState(getSession);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [sessionError, setSessionError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -22,11 +21,11 @@ export default function AdminLayout() {
           if (!isAdminRole(current.role)) navigate('/login', { replace: true });
         }
       })
-      .catch((error) => {
+      .catch(() => {
         if (active) {
           clearSession();
           setCurrentSession(null);
-          setSessionError(error.message);
+          navigate('/login', { replace: true });
         }
       })
       .finally(() => {
@@ -38,14 +37,6 @@ export default function AdminLayout() {
   /* Admin-only guard */
   if (checkingSession) {
     return <div className="container py-5 text-center">Checking administrator session…</div>;
-  }
-  if (sessionError) {
-    return (
-      <div className="container py-5">
-        <div className="track-result track-error" role="alert">{sessionError}</div>
-        <Link to="/login" className="btn btn-primary">Go to login</Link>
-      </div>
-    );
   }
   if (!session || !isAdminRole(session.role)) {
     return null;
@@ -69,8 +60,10 @@ export default function AdminLayout() {
                   ? 'Application Details'
                   : 'Admin';
 
+  const isApplicationsPage = pathname === '/admin/applications';
+
   return (
-    <div className="container admin-shell">
+    <div className={isApplicationsPage ? 'admin-shell admin-shell-fullwidth' : 'container admin-shell'}>
       {pathname !== '/admin/users' && pathname !== '/admin/branches' && (
         <h1 className="admin-page-title">{pageTitle}</h1>
       )}

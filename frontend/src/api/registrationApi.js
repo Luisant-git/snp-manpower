@@ -7,7 +7,7 @@ export const registrationApi = {
   }),
   listMine: () => apiRequest('/registrations/my-submissions'),
   listAll: () => apiRequest('/registrations'),
-  listCorrectionRequests: ({ search = '', approvedBy = '', fromDate = '', toDate = '' } = {}) => {
+  listEditRequests: ({ search = '', approvedBy = '', fromDate = '', toDate = '' } = {}) => {
     const query = new URLSearchParams({ search, approvedBy, fromDate, toDate });
     return apiRequest(`/registrations/edit-requests?${query.toString()}`);
   },
@@ -20,6 +20,13 @@ export const registrationApi = {
     method: 'PATCH',
     body: changes,
   }),
+  getInvoice: (ref) => apiRequest(`/registrations/${encodeURIComponent(ref)}/invoice`),
+  listPayments: (ref) => apiRequest(`/registrations/${encodeURIComponent(ref)}/payments`),
+  recordPayment: (ref, payload) => apiRequest(`/registrations/${encodeURIComponent(ref)}/payments`, {
+    method: 'POST',
+    body: payload,
+  }),
+  getReceipt: (ref, receiptNumber) => apiRequest(`/registrations/${encodeURIComponent(ref)}/receipts/${encodeURIComponent(receiptNumber)}`),
   update: (ref, changes) => apiRequest(`/registrations/${encodeURIComponent(ref)}`, {
     method: 'PATCH',
     body: changes,

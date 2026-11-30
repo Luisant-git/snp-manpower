@@ -82,7 +82,7 @@ export default function Dashboard() {
     const currentRequestId = ++requestId.current;
     setRequestLoading(true);
     setRequestError('');
-    registrationApi.listCorrectionRequests({
+    registrationApi.listEditRequests({
       search: requestSearch,
       approvedBy: approvedByFilter,
       fromDate: requestFromDate,

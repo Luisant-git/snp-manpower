@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import ConfirmDialog from '../../components/ConfirmDialog.jsx';
+import { InvoiceModal, PaymentHistoryModal, ReceiptModal } from '../../components/BillingModals.jsx';
 import { registrationApi } from '../../api/registrationApi.js';
 import { feeMasterApi } from '../../api/feeMasterApi.js';
 import { getSession } from '../../data/session.js';
@@ -19,9 +20,10 @@ function rupees(str) {
 
 function feesOf(a, currentFee) {
   const paidAmount = Number(a.feesPaid || 0);
+  const totalFee = Number(a.totalFee ?? currentFee);
   return {
     paid: `₹${paidAmount.toLocaleString('en-IN')}`,
-    pending: `₹${Math.max(0, currentFee - paidAmount).toLocaleString('en-IN')}`,
+    pending: `₹${Math.max(0, totalFee - paidAmount).toLocaleString('en-IN')}`,
   };
 }
 
@@ -29,12 +31,12 @@ const payClass = { Paid: 'paid', Pending: 'pending', Partial: 'partial' };
 const isAdminRole = (role) => ['admin', 'super_admin'].includes(String(role || '').toLowerCase());
 
 const applicationStatusLabel = (status) =>
-  ({
-    UNDER_REVIEW: 'Under Review',
-    ADMIN_APPROVED: 'Admin Approved',
-    APPROVED: 'Approved',
-    REJECTED: 'Rejected',
-  }[status] || String(status || '—').replace(/_/g, ' '));
+({
+  UNDER_REVIEW: 'Under Review',
+  ADMIN_APPROVED: 'Admin Approved',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+}[status] || String(status || '—').replace(/_/g, ' '));
 
 function toApplication(row) {
   const details = row.details || {};
@@ -81,9 +83,12 @@ export default function ManageApplications({ mySubmissions = false }) {
     toDate: '',
   });
   const [feeModal, setFeeModal] = useState(null); // entry being fee-updated via ₹ button
-  const [feeForm, setFeeForm] = useState({ paid: '' });
+  const [feeForm, setFeeForm] = useState({ paid: '', paymentMode: 'CASH', transactionReference: '' });
   const [feeSaveError, setFeeSaveError] = useState('');
   const [feeAttempted, setFeeAttempted] = useState(false);
+  const [invoiceModal, setInvoiceModal] = useState(null);
+  const [receiptModal, setReceiptModal] = useState(null);
+  const [paymentHistoryModal, setPaymentHistoryModal] = useState(null);
   const [statusModal, setStatusModal] = useState(null);
   const [statusSaveError, setStatusSaveError] = useState('');
   const [editRequestModal, setEditRequestModal] = useState(null);
@@ -93,22 +98,27 @@ export default function ManageApplications({ mySubmissions = false }) {
   const [rejectionReasonModal, setRejectionReasonModal] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const feeTotalApplicable = feeModal ? Number(feeModal.totalFee ?? masterFee) : masterFee;
   const feeCurrentPaid = feeModal ? Number(feeModal.feesPaid || 0) : 0;
-  const feePendingAmount = feeModal ? Math.max(0, masterFee - feeCurrentPaid) : 0;
+  const feePendingAmount = feeModal ? Math.max(0, feeTotalApplicable - feeCurrentPaid) : 0;
   const feePaidNow = feeForm.paid === '' ? NaN : Number(feeForm.paid);
+  const feeTxnRefRequired = feeForm.paymentMode === 'UPI' || feeForm.paymentMode === 'BANK_TRANSFER';
+  const feeTxnRefValid = !feeTxnRefRequired || Boolean(feeForm.transactionReference.trim());
   const feeAmountValid =
     Number.isInteger(feePaidNow) &&
     feePaidNow > 0 &&
     feePaidNow <= feePendingAmount &&
-    feeCurrentPaid + feePaidNow <= masterFee;
+    feeCurrentPaid + feePaidNow <= feeTotalApplicable;
   const feeTotalAfter = feeAmountValid ? feeCurrentPaid + feePaidNow : feeCurrentPaid;
-  const feePendingAfter = Math.max(0, masterFee - feeTotalAfter);
+  const feePendingAfter = Math.max(0, feeTotalApplicable - feeTotalAfter);
   const feeValidationError = feeAttempted || feeForm.paid !== ''
     ? !Number.isInteger(feePaidNow) || feePaidNow <= 0
       ? 'Enter a whole-rupee amount greater than ₹0.'
-      : feePaidNow > feePendingAmount || feeCurrentPaid + feePaidNow > masterFee
+      : feePaidNow > feePendingAmount || feeCurrentPaid + feePaidNow > feeTotalApplicable
         ? `Amount cannot exceed the current pending balance of ₹${feePendingAmount.toLocaleString('en-IN')}.`
-        : ''
+        : feeAttempted && !feeTxnRefValid
+          ? 'Enter a transaction reference number for UPI or Bank Transfer.'
+          : ''
     : '';
 
   useEffect(() => {
@@ -116,7 +126,7 @@ export default function ManageApplications({ mySubmissions = false }) {
       .then((data) => {
         if (Number.isFinite(Number(data?.amount))) setMasterFee(Number(data.amount));
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const refresh = async () => {
@@ -442,7 +452,7 @@ export default function ManageApplications({ mySubmissions = false }) {
 
   /* ---- Update Fees modal (₹ button) ---- */
   const openFees = (a) => {
-    setFeeForm({ paid: '' });
+    setFeeForm({ paid: '', paymentMode: 'CASH', transactionReference: '' });
     setFeeSaveError('');
     setFeeAttempted(false);
     setFeeModal(a);
@@ -451,20 +461,55 @@ export default function ManageApplications({ mySubmissions = false }) {
   const saveFees = async () => {
     if (!feeModal) return;
     setFeeAttempted(true);
-    if (!feeAmountValid) {
-      setFeeSaveError(feeValidationError || 'Enter a valid payment amount.');
+    if (!feeAmountValid || !feeTxnRefValid) {
+      setFeeSaveError(
+        feeValidationError ||
+        (!feeTxnRefValid
+          ? 'Enter a transaction reference number for UPI or Bank Transfer.'
+          : 'Enter a valid payment amount.'),
+      );
       return;
     }
     setSaving(true);
     setFeeSaveError('');
     try {
-      await registrationApi.review(feeModal.ref, { feesPaid: feeCurrentPaid + feePaidNow });
+      const result = await registrationApi.recordPayment(feeModal.ref, {
+        amount: feePaidNow,
+        paymentMode: feeForm.paymentMode,
+        ...(feeForm.transactionReference.trim()
+          ? { transactionReference: feeForm.transactionReference.trim() }
+          : {}),
+      });
       await refresh();
       setFeeModal(null);
+      if (result?.receipt) {
+        setReceiptModal(result.receipt);
+      }
     } catch (error) {
       setFeeSaveError(error.message);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openInvoice = async (ref) => {
+    setLoadError('');
+    try {
+      const invoice = await registrationApi.getInvoice(ref);
+      setPaymentHistoryModal(null);
+      setInvoiceModal(invoice);
+    } catch (error) {
+      setLoadError(error.message);
+    }
+  };
+
+  const openPaymentHistory = async (ref) => {
+    setLoadError('');
+    try {
+      const history = await registrationApi.listPayments(ref);
+      setPaymentHistoryModal(history);
+    } catch (error) {
+      setLoadError(error.message);
     }
   };
 
@@ -654,8 +699,8 @@ export default function ManageApplications({ mySubmissions = false }) {
                   {loadError
                     ? 'Applications could not be loaded.'
                     : mySubmissions
-                    ? 'You have not submitted any registration forms yet.'
-                    : 'No applications match the selected filters.'}
+                      ? 'You have not submitted any registration forms yet.'
+                      : 'No applications match the selected filters.'}
                 </td>
               </tr>
             )}
@@ -760,18 +805,18 @@ export default function ManageApplications({ mySubmissions = false }) {
                       (a.status === 'REJECTED' && a.rejectionReason) ||
                       (a.editRequestStatus === 'REJECTED' && a.editRequestRejectionReason)
                     ) && (
-                      <>
-                        <button
-                          type="button"
-                          className="icon-btn danger"
-                          title="View rejection reason"
-                          aria-label={`View rejection reason for ${a.ref}`}
-                          onClick={() => setRejectionReasonModal(a)}
-                        >
-                          <i className="bi bi-exclamation-circle-fill"></i>
-                        </button>{' '}
-                      </>
-                    )}
+                        <>
+                          <button
+                            type="button"
+                            className="icon-btn danger"
+                            title="View rejection reason"
+                            aria-label={`View rejection reason for ${a.ref}`}
+                            onClick={() => setRejectionReasonModal(a)}
+                          >
+                            <i className="bi bi-exclamation-circle-fill"></i>
+                          </button>{' '}
+                        </>
+                      )}
                     {mySubmissions && (
                       a.editRequestStatus === 'APPROVED' ? (
                         <button
@@ -804,38 +849,55 @@ export default function ManageApplications({ mySubmissions = false }) {
                         </button>
                       )
                     )}{' '}
+                    {Number(a.feesPaid || 0) > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className="icon-btn receipt-btn"
+                          title="View Receipts"
+                          aria-label={`View receipts for ${a.ref}`}
+                          onClick={() => openPaymentHistory(a.ref)}
+                        >
+                          <i className="bi bi-receipt"></i>
+                        </button>{' '}
+                      </>
+                    )}
                     {isAdminRole(session.role) && <>
-                    {a.editRequestStatus === 'PENDING' && <>
-                    <button
-                      className="icon-btn fees"
-                      title="Review employee edit request"
-                      aria-label={`Review edit request for ${a.ref}`}
-                      onClick={() => openEditRequestReview(a)}
-                    >
-                      <i className="bi bi-chat-square-text"></i>
-                    </button>{' '}
-                    </>}
-                    <button
-                      className="icon-btn primary"
-                      title="Edit application"
-                      onClick={() => navigate(`/admin/application/${encodeURIComponent(a.ref)}/edit`)}
-                    >
-                      <i className="bi bi-pencil-square"></i>
-                    </button>{' '}
-                    <button
-                      className="icon-btn fees"
-                      title="Update fees"
-                      onClick={() => openFees(a)}
-                    >
-                      <i className="bi bi-currency-rupee"></i>
-                    </button>{' '}
-                    <button
-                      className="icon-btn danger"
-                      title="Delete application"
-                      onClick={() => setDeleteTarget(a)}
-                    >
-                      <i className="bi bi-trash3"></i>
-                    </button></>}
+                      {a.editRequestStatus === 'PENDING' && <>
+                        <button
+                          className="icon-btn fees"
+                          title="Review employee edit request"
+                          aria-label={`Review edit request for ${a.ref}`}
+                          onClick={() => openEditRequestReview(a)}
+                        >
+                          <i className="bi bi-chat-square-text"></i>
+                        </button>{' '}
+                      </>}
+                      <button
+                        className="icon-btn primary"
+                        title="Edit application"
+                        onClick={() => navigate(`/admin/application/${encodeURIComponent(a.ref)}/edit`)}
+                      >
+                        <i className="bi bi-pencil-square"></i>
+                      </button>{' '}
+                      {Number(a.feesPaid || 0) < Number(a.totalFee ?? masterFee) && (
+                        <>
+                          <button
+                            className="icon-btn fees"
+                            title="Update fees"
+                            onClick={() => openFees(a)}
+                          >
+                            <i className="bi bi-currency-rupee"></i>
+                          </button>{' '}
+                        </>
+                      )}
+                      <button
+                        className="icon-btn danger"
+                        title="Delete application"
+                        onClick={() => setDeleteTarget(a)}
+                      >
+                        <i className="bi bi-trash3"></i>
+                      </button></>}
                   </td>
                 </tr>
               );
@@ -926,12 +988,47 @@ export default function ManageApplications({ mySubmissions = false }) {
                     value={feeForm.paid}
                     onBlur={() => setFeeAttempted(true)}
                     onChange={(e) => {
-                      setFeeForm({ paid: e.target.value });
+                      setFeeForm((current) => ({ ...current, paid: e.target.value }));
                       setFeeSaveError('');
                     }}
                     placeholder={`Enter up to ₹${feePendingAmount.toLocaleString('en-IN')}`}
                     aria-invalid={Boolean(feeSaveError || feeValidationError)}
                     aria-describedby={feeSaveError || feeValidationError ? 'fee-payment-error' : undefined}
+                    disabled={saving || feePendingAmount === 0}
+                  />
+                </div>
+                <div className="field-block">
+                  <label className="input-label" htmlFor="fee-payment-mode">Payment Mode</label>
+                  <select
+                    id="fee-payment-mode"
+                    className="auth-input"
+                    value={feeForm.paymentMode}
+                    onChange={(e) => {
+                      setFeeForm((current) => ({ ...current, paymentMode: e.target.value }));
+                      setFeeSaveError('');
+                    }}
+                    disabled={saving || feePendingAmount === 0}
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                  </select>
+                </div>
+                <div className="field-block">
+                  <label className="input-label" htmlFor="fee-txn-ref">
+                    Transaction Reference {feeTxnRefRequired ? '*' : '(optional)'}
+                  </label>
+                  <input
+                    id="fee-txn-ref"
+                    className="auth-input"
+                    type="text"
+                    maxLength={100}
+                    value={feeForm.transactionReference}
+                    onChange={(e) => {
+                      setFeeForm((current) => ({ ...current, transactionReference: e.target.value }));
+                      setFeeSaveError('');
+                    }}
+                    placeholder={feeTxnRefRequired ? 'Enter UPI / Bank Ref No.' : 'Optional reference'}
                     disabled={saving || feePendingAmount === 0}
                   />
                 </div>
@@ -971,9 +1068,9 @@ export default function ManageApplications({ mySubmissions = false }) {
               <button
                 className="btn add-user-btn modal-submit"
                 onClick={saveFees}
-                disabled={saving || !feeAmountValid}
+                disabled={saving || !feeAmountValid || !feeTxnRefValid}
               >
-                <i className="bi bi-check-lg"></i> {saving ? 'Saving...' : 'Save'}
+                <i className="bi bi-check-lg"></i> {saving ? 'Saving...' : 'Save & Generate Receipt'}
               </button>
             </div>
           </div>
@@ -1408,6 +1505,14 @@ export default function ManageApplications({ mySubmissions = false }) {
           </div>
         </div>
       )}
+
+      <InvoiceModal invoice={invoiceModal} onClose={() => setInvoiceModal(null)} />
+      <ReceiptModal receipt={receiptModal} onClose={() => setReceiptModal(null)} />
+      <PaymentHistoryModal
+        history={paymentHistoryModal}
+        onClose={() => setPaymentHistoryModal(null)}
+        onViewReceipt={(receipt) => setReceiptModal(receipt)}
+      />
 
       {deleteTarget && (
         <ConfirmDialog
