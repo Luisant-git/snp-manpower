@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import FormLetterhead from './FormLetterhead.jsx';
 import {
   downloadInvoicePdf,
   downloadReceiptPdf,
@@ -31,12 +32,24 @@ function printElementHtml(elementId, title) {
           .vsr-watermark { position: absolute; top: 75%; left: 50%; transform: translate(-50%, -50%) rotate(-30deg); font-size: 96px; font-weight: 900; color: rgba(0, 0, 0, 0.04); pointer-events: none; letter-spacing: 10px; z-index: 0; }
           .vsr-content { position: relative; z-index: 1; }
           .vsr-header { margin-bottom: 14px; }
-          .spiritual-banner { display: flex; align-items: center; justify-content: space-between; padding: 6px 18px; background: #fff; border-bottom: 1px solid #cbd5e1; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: #b91c1c; }
-          .spiritual-sun { color: #d97706; font-size: 14px; }
-          .sheet-main-header { text-align: center; padding: 10px 16px 8px; background: #fff; }
-          .sheet-brand-logo { max-width: 340px; width: 100%; height: auto; display: block; margin: 0 auto 4px; object-fit: contain; }
-          .sheet-contact-line { font-size: 11px; font-weight: 700; color: #1e293b; letter-spacing: 0.03em; }
-          .sheet-navy-banner { background: #17365d; color: #fff; text-align: center; padding: 5px 12px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .snp-letterhead { border-bottom: 2px solid #1e293b; padding-bottom: 6px; margin-bottom: 10px; background: #fff; }
+          .snp-lh-spiritual { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+          .snp-lh-bless { font-size: 13px; font-weight: 800; letter-spacing: 0.4px; color: #991b1b; }
+          .snp-lh-soul { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.05; color: #1e293b; font-size: 9px; font-weight: 700; }
+          .snp-lh-soul-text { border-bottom: 1.5px solid #1e293b; padding: 0 3px 1px; }
+          .snp-lh-sun-svg { width: 24px; height: 30px; display: block; }
+          .snp-lh-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+          .snp-lh-car-wrap, .snp-lh-hands-wrap { flex: 0 0 auto; }
+          .snp-lh-car-img { width: 92px; height: auto; display: block; object-fit: contain; }
+          .snp-lh-hands-img { width: 68px; height: auto; display: block; object-fit: contain; mix-blend-mode: multiply; }
+          .snp-lh-title-block { flex: 1 1 auto; text-align: center; min-width: 0; }
+          .snp-lh-company { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 17px; font-weight: 800; letter-spacing: 0.2px; color: #1d4ed8; line-height: 1.15; text-transform: uppercase; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .snp-lh-company-prefix { font-weight: 900; color: #1e3a8a; }
+          .snp-lh-office { margin-top: 2px; font-size: 8.5px; font-weight: 700; color: #1e293b; line-height: 1.2; white-space: nowrap; }
+          .snp-lh-cities { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px 7px; margin-top: 4px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.2px; text-transform: uppercase; line-height: 1.2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .snp-lh-tagline { margin-top: 3px; text-align: center; font-family: "Arial Black", Inter, Arial, sans-serif; font-variant-numeric: lining-nums; font-size: 16px; font-weight: 900; color: #111827; letter-spacing: 0.6px; line-height: 1.2; text-transform: uppercase; text-shadow: 1px 1px 0 #fff, 2px 2px 0 #64748b; }
+          .snp-lh-footer-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-top: 4px; font-size: 9.5px; font-weight: 700; color: #0f172a; }
+          .snp-lh-web { font-size: 12px; font-weight: 800; color: #0f172a; }
           .vsr-doc-title { text-align: center; font-family: "Times New Roman", serif; font-size: 17px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; margin: 12px 0 18px; }
           .vsr-meta-split { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; padding: 0 6px; }
           .vsr-meta-col { display: flex; flex-direction: column; gap: 6px; }
@@ -100,25 +113,7 @@ export function InvoiceModal({ invoice, onClose }) {
 
             <div className="vsr-content">
               <div className="vsr-header">
-                <div className="spiritual-banner">
-                  <span>SAIRAM</span>
-                  <span className="spiritual-sun">
-                    <i className="bi bi-sun-fill"></i>
-                  </span>
-                  <span>OM SHANTHI</span>
-                </div>
-                <div className="sheet-main-header">
-                  <div className="sheet-title-row">
-                    <img
-                      src={invoice.company?.logoPath || '/assets/brand-logo.png'}
-                      alt={invoice.company?.name || 'SNP Manpower'}
-                      className="sheet-brand-logo"
-                    />
-                  </div>
-                  <div className="sheet-contact-line">
-                    BANGALORE KARNATAKA - 560079 | MOB : 98175 08855, 9449847768 | WWW.MAKECALLSNP.COM
-                  </div>
-                </div>
+                <FormLetterhead />
               </div>
 
               <div id="invoice-modal-title" className="vsr-doc-title">REGISTRATION INVOICE</div>
@@ -252,25 +247,7 @@ export function ReceiptModal({ receipt, onClose }) {
 
             <div className="vsr-content">
               <div className="vsr-header">
-                <div className="spiritual-banner">
-                  <span>SAIRAM</span>
-                  <span className="spiritual-sun">
-                    <i className="bi bi-sun-fill"></i>
-                  </span>
-                  <span>OM SHANTHI</span>
-                </div>
-                <div className="sheet-main-header">
-                  <div className="sheet-title-row">
-                    <img
-                      src={receipt.company?.logoPath || '/assets/brand-logo.png'}
-                      alt={receipt.company?.name || 'SNP Manpower'}
-                      className="sheet-brand-logo"
-                    />
-                  </div>
-                  <div className="sheet-contact-line">
-                    BANGALORE KARNATAKA - 560079 | MOB : 98175 08855, 9449847768 | WWW.MAKECALLSNP.COM
-                  </div>
-                </div>
+                <FormLetterhead />
               </div>
 
               <div id="receipt-modal-title" className="vsr-doc-title">FEES RECEIPT</div>

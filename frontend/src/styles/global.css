@@ -9080,6 +9080,66 @@ form .form-field-invalid {
   background: #ffffff;
 }
 
+.vsr-header .snp-letterhead {
+  padding-bottom: 6px;
+  margin-bottom: 8px;
+}
+
+.vsr-header .snp-lh-bless {
+  font-size: 0.74rem;
+}
+
+.vsr-header .snp-lh-sun-svg {
+  width: 22px;
+  height: 27px;
+}
+
+.vsr-header .snp-lh-soul {
+  font-size: 0.5rem;
+}
+
+.vsr-header .snp-lh-brand-row {
+  gap: 6px;
+}
+
+.vsr-header .snp-lh-car-img {
+  width: 84px;
+}
+
+.vsr-header .snp-lh-hands-img {
+  width: 62px;
+}
+
+.vsr-header .snp-lh-company {
+  font-size: 0.96rem;
+  letter-spacing: 0.2px;
+}
+
+.vsr-header .snp-lh-office {
+  font-size: 0.49rem;
+  letter-spacing: -0.1px;
+  white-space: nowrap;
+}
+
+.vsr-header .snp-lh-cities {
+  font-size: 0.56rem;
+  gap: 2px 6px;
+}
+
+.vsr-header .snp-lh-tagline {
+  font-size: 0.96rem;
+  letter-spacing: 0.4px;
+}
+
+.vsr-header .snp-lh-footer-line {
+  font-size: 0.58rem;
+  gap: 3px 8px;
+}
+
+.vsr-header .snp-lh-web {
+  font-size: 0.72rem;
+}
+
 .vsr-top-blessing {
   font-family: Georgia, serif;
   font-size: 13px;

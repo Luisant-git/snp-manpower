@@ -633,7 +633,8 @@
     font-size: 1rem;
   }
 
-  .snp-lh-office {
+  .snp-lh-office,
+  .vsr-header .snp-lh-office {
     white-space: normal;
     font-size: 0.6rem;
   }
