@@ -4048,6 +4048,158 @@ textarea {
   margin-bottom: 12px;
 }
 
+/* SNP Physical Form Letterhead */
+.snp-letterhead {
+  border-bottom: 2px solid #1e293b;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+  background: #ffffff;
+}
+
+.snp-lh-spiritual {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.snp-lh-bless {
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #991b1b;
+}
+
+.snp-lh-soul {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.05;
+  color: #1e293b;
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+
+.snp-lh-soul-text {
+  border-bottom: 1.5px solid #1e293b;
+  padding: 0 3px 1px;
+}
+
+.snp-lh-sun-svg {
+  width: 26px;
+  height: 32px;
+  display: block;
+}
+
+.snp-lh-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.snp-lh-car-wrap {
+  flex: 0 0 auto;
+}
+
+.snp-lh-car-img {
+  width: 112px;
+  height: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.snp-lh-title-block {
+  flex: 1 1 auto;
+  text-align: center;
+  min-width: 0;
+}
+
+.snp-lh-company {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  color: #1d4ed8;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+.snp-lh-company-prefix {
+  font-weight: 900;
+  color: #1e3a8a;
+}
+
+.snp-lh-office {
+  margin-top: 2px;
+  font-size: clamp(0.5rem, 0.85vw, 0.62rem);
+  font-weight: 700;
+  color: #1e293b;
+  letter-spacing: 0;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.snp-lh-hands-wrap {
+  flex: 0 0 auto;
+}
+
+.snp-lh-hands-img {
+  width: 80px;
+  height: auto;
+  display: block;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+.snp-lh-cities {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.snp-lh-tagline {
+  margin-top: 3px;
+  text-align: center;
+  font-family: 'Arial Black', 'Inter', Arial, sans-serif;
+  font-variant-numeric: lining-nums;
+  font-size: 1.24rem;
+  font-weight: 900;
+  color: #111827;
+  letter-spacing: 0.8px;
+  line-height: 1.2;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 #ffffff, 2px 2px 0 #64748b;
+}
+
+.snp-lh-footer-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.snp-lh-web {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
 /* Form Title */
 .form-title-kannada {
   font-size: 1.15rem;

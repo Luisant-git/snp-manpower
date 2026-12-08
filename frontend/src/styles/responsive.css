@@ -615,6 +615,39 @@
     font-size: 1.1rem;
   }
 
+  .snp-lh-brand-row {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .snp-lh-car-img {
+    width: 84px;
+  }
+
+  .snp-lh-hands-img {
+    width: 54px;
+  }
+
+  .snp-lh-company {
+    font-size: 1rem;
+  }
+
+  .snp-lh-office {
+    white-space: normal;
+    font-size: 0.6rem;
+  }
+
+  .snp-lh-tagline {
+    font-size: 0.96rem;
+  }
+
+  .snp-lh-footer-line {
+    justify-content: center;
+    text-align: center;
+    font-size: 0.62rem;
+  }
+
   .form-meta-container {
     flex-direction: column;
   }
